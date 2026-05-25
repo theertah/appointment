@@ -1,0 +1,194 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Doctor Appointment System</title>
+  <style>
+    body { font-family: Arial, sans-serif; background:#76a7d7; margin:0; padding:20px; }
+    .container { max-width: 700px; margin:auto; background:rgb(254, 254, 254); padding:20px; border-radius:10px; box-shadow:0 4px 10px rgba(0,0,0,0.1); }
+    h1 { text-align:center;font-family: Verdana, Geneva, Tahoma, sans-serif; }
+    label { display:block; margin-top:15px; font-weight:bold; }
+    input, select, button {
+      width:90%; padding:8px; margin-top:5px;align-content: center;
+      border:1px solid #cbc0c0; border-radius:6px;
+    }
+    button {
+      margin-top:50px;
+      background:#007bff;
+      color:white;
+      cursor:pointer;
+    }
+    button:hover { opacity:0.9; }
+
+    .alert-success {
+      background: #d4edda; color: #155724; border: 1px solid #c3e6cb;
+      padding: 10px; border-radius: 6px; margin-bottom: 15px; text-align: center;
+    }
+    .alert-error {
+      background: #f8d7da; color: #721c24; border: 1px solid #f5c6cb;
+      padding: 10px; border-radius: 6px; margin-bottom: 15px; text-align: center;
+    }
+    .doctor-info {
+      background: #e9ecef; padding: 8px 12px; border-radius: 6px;
+      margin-top: 8px; font-size: 0.9em; color: #495057;
+    }
+    .doctor-info span { font-weight: bold; }
+    #patientStatus {
+      font-size: 0.85em; margin-top: 4px; padding: 4px 8px; border-radius: 4px;
+    }
+    .status-found { background: #d4edda; color: #155724; }
+    .status-new { background: #fff3cd; color: #856404; }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <h1>Book Doctor Appointment</h1>
+
+    {% if success %}
+    <div class="alert-success">{{ success }}</div>
+    {% endif %}
+    {% if error %}
+    <div class="alert-error">{{ error }}</div>
+    {% endif %}
+
+    <form action="/book" method="post">
+
+      <label>Patient ID</label>
+      <input type="text" id="pid" name="pid" placeholder="Enter patient ID" onblur="lookupPatient()" required />
+      <div id="patientStatus"></div>
+
+      <label>Patient Name</label>
+      <input type="text" id="pname" name="pname" placeholder="Enter patient name" required />
+
+      <label>Age</label>
+      <input type="number" id="age" name="age" placeholder="Enter age" required />
+
+      <label>Email</label>
+      <input type="email" id="email" name="email" placeholder="Enter email" required />
+
+      <label>Phone Number</label>
+      <input type="text" id="phone" name="phone" placeholder="Enter phone number" required />
+
+      <label>Gender</label>
+      <select id="gender" name="gender">
+        <option value="M">Male</option>
+        <option value="F">Female</option>
+        <option value="O">Other</option>
+      </select>
+
+      <label>Department</label>
+      <select id="department" name="deptid" onchange="loadDoctors()" required>
+        <option value="">Select Department</option>
+        <!-- Populated dynamically from DB -->
+      </select>
+
+      <label>Doctor</label>
+      <select id="doctor" name="doctorid" onchange="showDoctorInfo()" required>
+        <option value="">Select Doctor</option>
+        <!-- Populated dynamically from DB -->
+      </select>
+      <div id="doctorInfo"></div>
+
+      <label>Appointment Date &amp; Time</label>
+      <input type="datetime-local" name="appointment_time" />
+
+      <button type="submit">Book Appointment</button>
+    </form>
+  </div>
+
+  <script>
+    // Store fetched doctor details for display
+    let currentDoctors = [];
+
+    // --- Load departments from DB on page load ---
+    window.addEventListener('DOMContentLoaded', function () {
+      fetch('/api/departments')
+        .then(res => res.json())
+        .then(data => {
+          const deptSelect = document.getElementById('department');
+          data.forEach(dept => {
+            const opt = document.createElement('option');
+            opt.value = dept.deptid;
+            opt.textContent = dept.deptname;
+            deptSelect.appendChild(opt);
+          });
+        })
+        .catch(err => console.error('Failed to load departments:', err));
+    });
+
+    // --- Load doctors for selected department from DB ---
+    function loadDoctors() {
+      const deptid = document.getElementById('department').value;
+      const doctorSelect = document.getElementById('doctor');
+      const doctorInfo = document.getElementById('doctorInfo');
+
+      doctorSelect.innerHTML = '<option value="">Select Doctor</option>';
+      doctorInfo.innerHTML = '';
+      currentDoctors = [];
+
+      if (!deptid) return;
+
+      fetch('/api/doctors/' + deptid)
+        .then(res => res.json())
+        .then(data => {
+          currentDoctors = data;
+          data.forEach(doc => {
+            const opt = document.createElement('option');
+            opt.value = doc.did;
+            opt.textContent = doc.dname;
+            doctorSelect.appendChild(opt);
+          });
+        })
+        .catch(err => console.error('Failed to load doctors:', err));
+    }
+
+    // --- Show selected doctor's details ---
+    function showDoctorInfo() {
+      const did = document.getElementById('doctor').value;
+      const infoDiv = document.getElementById('doctorInfo');
+
+      if (!did) { infoDiv.innerHTML = ''; return; }
+
+      const doc = currentDoctors.find(d => d.did === did);
+      if (doc) {
+        infoDiv.innerHTML =
+          '<div class="doctor-info">' +
+          '<span>Email:</span> ' + (doc.demail || 'N/A') +
+          ' &nbsp;|&nbsp; <span>Available:</span> ' + (doc.avail_time || 'N/A') +
+          '</div>';
+      }
+    }
+
+    // --- Lookup patient by PID and auto-fill form ---
+    function lookupPatient() {
+      const pid = document.getElementById('pid').value.trim();
+      const statusDiv = document.getElementById('patientStatus');
+
+      if (!pid) { statusDiv.innerHTML = ''; return; }
+
+      fetch('/api/patient/' + pid)
+        .then(res => res.json())
+        .then(data => {
+          if (data && data.pid) {
+            // Existing patient — auto-fill
+            document.getElementById('pname').value = data.pname || '';
+            document.getElementById('age').value = data.age || '';
+            document.getElementById('email').value = data.pemail || '';
+            document.getElementById('phone').value = data.phno || '';
+            if (data.gender) {
+              document.getElementById('gender').value = data.gender;
+            }
+            statusDiv.innerHTML = '<div class="status-found">✔ Existing patient found — details loaded</div>';
+          } else {
+            statusDiv.innerHTML = '<div class="status-new">New patient — please fill in details</div>';
+          }
+        })
+        .catch(err => {
+          console.error('Patient lookup failed:', err);
+          statusDiv.innerHTML = '';
+        });
+    }
+  </script>
+</body>
+</html>
